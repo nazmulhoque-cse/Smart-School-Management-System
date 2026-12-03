@@ -1,1 +1,101 @@
-{% extends 'base.html' %}{% block title %}Users{% endblock %}{% block content %}<h1>User Management</h1><section class="panel"><h2>Create account</h2><form method="post" class="grid"><label>Username<input name="username" required></label><label>Password (8+ characters)<input type="password" name="password" minlength="8" required></label><label>Role<select name="role">{% for r in ['Administrator','Teacher','Student','Guardian'] %}<option>{{r}}</option>{% endfor %}</select></label><label>Linked Student<select name="student_id"><option value="">None</option>{% for s in students %}<option value="{{s.id}}">{{s.student_code}} - {{s.name}}</option>{% endfor %}</select></label><label>Linked Teacher<select name="teacher_id"><option value="">None</option>{% for t in teachers %}<option value="{{t.id}}">{{t.teacher_code}} - {{t.name}}</option>{% endfor %}</select></label><button>Create Account</button></form></section><section class="panel"><h2>Accounts</h2><div class="scroll"><table><tr><th>Username</th><th>Role</th><th>Status</th><th>Action</th></tr>{% for r in rows %}<tr><td>{{r.username}}</td><td>{{r.role}}</td><td>{{r.status}}</td><td>{% if r.username!='admin' %}<form method="post" action="{{url_for('toggle_user',i=r.id)}}"><button class="small">Activate / Deactivate</button></form>{% else %}Protected{% endif %}</td></tr>{% endfor %}</table></div></section>{% endblock %}
+
+{% extends 'base.html' %}
+{% block title %}Users{% endblock %}
+{% block content %}
+
+<h1>User Management</h1>
+
+<section class="panel">
+<h2>{% if edit_user %}Edit Account{% else %}Create Account{% endif %}</h2>
+
+<form method="post" class="grid">
+
+<input type="hidden" name="user_id"
+value="{{ edit_user.id if edit_user else '' }}">
+
+<label>Username
+<input name="username" value="{{ edit_user.username if edit_user else '' }}" required>
+</label>
+
+<label>Password
+<input type="password" name="password"
+{% if not edit_user %}required minlength="8"{% else %}placeholder="Leave blank to keep current password"{% endif %}>
+</label>
+
+<label>Role
+<select name="role">
+{% for r in ['Administrator','Teacher','Student','Guardian'] %}
+<option value="{{r}}" {% if edit_user and edit_user.role == r %}selected{% endif %}>{{r}}</option>
+{% endfor %}
+</select>
+</label>
+
+<label>Linked Student
+<select name="student_id">
+<option value="">None</option>
+{% for s in students %}
+<option value="{{s.id}}" {% if edit_user and edit_user.student_id == s.id %}selected{% endif %}>
+{{s.student_code}} - {{s.name}}
+</option>
+{% endfor %}
+</select>
+</label>
+
+<label>Linked Teacher
+<select name="teacher_id">
+<option value="">None</option>
+{% for t in teachers %}
+<option value="{{t.id}}" {% if edit_user and edit_user.teacher_id == t.id %}selected{% endif %}>
+{{t.teacher_code}} - {{t.name}}
+</option>
+{% endfor %}
+</select>
+</label>
+
+<button>{{ 'Update Account' if edit_user else 'Create Account' }}</button>
+
+{% if edit_user %}
+<a href="{{url_for('users')}}">Cancel Edit</a>
+{% endif %}
+
+</form>
+</section>
+
+<section class="panel">
+<h2>Accounts</h2>
+
+<div class="scroll">
+<table>
+<tr>
+<th>Username</th>
+<th>Role</th>
+<th>Status</th>
+<th>Action</th>
+</tr>
+
+{% for r in rows %}
+<tr>
+<td>{{r.username}}</td>
+<td>{{r.role}}</td>
+<td>{{r.status}}</td>
+<td>
+{% if r.username != 'admin' %}
+<a href="{{url_for('users', edit=r.id)}}">Edit</a>
+
+<form method="post" action="{{url_for('toggle_user',i=r.id)}}"
+style="display:inline"
+onsubmit="return confirm('Are you sure you want to change this account status?')">
+<button class="small">Activate / Deactivate</button>
+</form>
+{% else %}
+Protected
+{% endif %}
+</td>
+</tr>
+{% endfor %}
+
+</table>
+</div>
+</section>
+
+{% endblock %}

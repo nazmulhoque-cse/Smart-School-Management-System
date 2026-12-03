@@ -24,7 +24,11 @@ def init_db():
     CREATE TABLE IF NOT EXISTS examinations(id INTEGER PRIMARY KEY,exam_name TEXT NOT NULL,exam_date TEXT NOT NULL,class_id INTEGER NOT NULL,FOREIGN KEY(class_id) REFERENCES classes(id));
     CREATE TABLE IF NOT EXISTS marks(id INTEGER PRIMARY KEY,exam_id INTEGER NOT NULL,student_id INTEGER NOT NULL,subject TEXT NOT NULL,obtained REAL NOT NULL CHECK(obtained>=0),maximum REAL NOT NULL CHECK(maximum>0),UNIQUE(exam_id,student_id,subject),FOREIGN KEY(exam_id) REFERENCES examinations(id),FOREIGN KEY(student_id) REFERENCES students(id));
     CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY,title TEXT NOT NULL,message TEXT NOT NULL,publish_date TEXT NOT NULL,target TEXT NOT NULL,status TEXT DEFAULT 'Draft');
+CREATE TABLE IF NOT EXISTS settings(setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL);
     ''')
+    c.execute(
+        "INSERT OR IGNORE INTO settings(setting_key, setting_value) VALUES('pass_mark', '33')"
+    )
     if not c.execute('SELECT id FROM users LIMIT 1').fetchone():
         c.execute('INSERT INTO users(username,password_hash,role) VALUES(?,?,?)',('admin',generate_password_hash('Admin@123'),'Administrator'))
         c.execute("INSERT INTO classes(class_name,section) VALUES('Class 6','A')")
@@ -84,26 +88,134 @@ def dashboard():
     role=user()['role']; notices=c.execute("SELECT * FROM notices WHERE status='Published' AND (target='All' OR target=?) ORDER BY publish_date DESC,id DESC LIMIT 6",(role,)).fetchall(); c.close()
     return render_template('dashboard.html',counts=counts,notices=notices)
 
-@app.route('/users',methods=['GET','POST'])
+
+@app.route('/users', methods=['GET', 'POST'])
 @roles('Administrator')
 def users():
-    c=connect()
-    if request.method=='POST':
-        role=request.form.get('role'); pwd=request.form.get('password',''); name=request.form.get('username','').strip()
-        if role not in ROLES or not name or len(pwd)<8:flash('Provide username, valid role and password of at least 8 characters.','error')
-        else:
-            try:c.execute('INSERT INTO users(username,password_hash,role,student_id,teacher_id) VALUES(?,?,?,?,?)',(name,generate_password_hash(pwd),role,request.form.get('student_id') or None,request.form.get('teacher_id') or None));c.commit();flash('Account created.','success')
-            except sqlite3.IntegrityError:flash('Username already exists or linked record is invalid.','error')
-        c.close();return redirect(url_for('users'))
-    rows=c.execute('SELECT * FROM users ORDER BY id DESC').fetchall(); students=c.execute('SELECT id,student_code,name FROM students').fetchall();teachers=c.execute('SELECT id,teacher_code,name FROM teachers').fetchall();c.close()
-    return render_template('users.html',rows=rows,students=students,teachers=teachers)
+    c = connect()
 
-@app.route('/users/<int:i>/toggle',methods=['POST'])
+    if request.method == 'POST':
+        user_id = request.form.get('user_id', '').strip()
+        role = request.form.get('role')
+        pwd = request.form.get('password', '')
+        name = request.form.get('username', '').strip()
+        student_id = request.form.get('student_id') or None
+        teacher_id = request.form.get('teacher_id') or None
+
+        if role not in ROLES or not name:
+            flash('Provide a valid username and role.', 'error')
+
+        elif user_id:
+            existing = c.execute(
+                'SELECT * FROM users WHERE id=?', (user_id,)
+            ).fetchone()
+
+            if not existing or existing['username'] == 'admin':
+                flash('This account cannot be edited.', 'error')
+            elif pwd and len(pwd) < 8:
+                flash('Password must be at least 8 characters.', 'error')
+            else:
+                try:
+                    if pwd:
+                        c.execute('''
+                            UPDATE users
+                            SET username=?, password_hash=?, role=?,
+                                student_id=?, teacher_id=?
+                            WHERE id=?
+                        ''', (
+                            name, generate_password_hash(pwd), role,
+                            student_id, teacher_id, user_id
+                        ))
+                    else:
+                        c.execute('''
+                            UPDATE users
+                            SET username=?, role=?, student_id=?, teacher_id=?
+                            WHERE id=?
+                        ''', (name, role, student_id, teacher_id, user_id))
+
+                    c.commit()
+                    flash('Account updated successfully.', 'success')
+
+                except sqlite3.IntegrityError:
+                    c.rollback()
+                    flash('Username already exists or linked record is invalid.', 'error')
+
+        elif len(pwd) < 8:
+            flash('Password must be at least 8 characters.', 'error')
+
+        else:
+            try:
+                c.execute('''
+                    INSERT INTO users
+                    (username, password_hash, role, student_id, teacher_id)
+                    VALUES (?, ?, ?, ?, ?)
+                ''', (
+                    name, generate_password_hash(pwd), role,
+                    student_id, teacher_id
+                ))
+                c.commit()
+                flash('Account created successfully.', 'success')
+
+            except sqlite3.IntegrityError:
+                c.rollback()
+                flash('Username already exists or linked record is invalid.', 'error')
+
+        c.close()
+        return redirect(url_for('users'))
+
+    edit_id = request.args.get('edit')
+    edit_user = None
+
+    if edit_id:
+        edit_user = c.execute(
+            'SELECT * FROM users WHERE id=?', (edit_id,)
+        ).fetchone()
+
+        if edit_user and edit_user['username'] == 'admin':
+            edit_user = None
+
+    rows = c.execute(
+        'SELECT * FROM users ORDER BY id DESC'
+    ).fetchall()
+
+    students = c.execute(
+        'SELECT id, student_code, name FROM students'
+    ).fetchall()
+
+    teachers = c.execute(
+        'SELECT id, teacher_code, name FROM teachers'
+    ).fetchall()
+
+    c.close()
+
+    return render_template(
+        'users.html',
+        rows=rows,
+        students=students,
+        teachers=teachers,
+        edit_user=edit_user
+    )
+
+
+@app.route('/users/<int:i>/toggle', methods=['POST'])
 @roles('Administrator')
 def toggle_user(i):
-    c=connect();r=c.execute('SELECT * FROM users WHERE id=?',(i,)).fetchone()
-    if r and r['username']!='admin':c.execute('UPDATE users SET status=? WHERE id=?',('Inactive' if r['status']=='Active' else 'Active',i));c.commit()
-    c.close();return redirect(url_for('users'))
+    c = connect()
+    r = c.execute(
+        'SELECT * FROM users WHERE id=?', (i,)
+    ).fetchone()
+
+    if r and r['username'] != 'admin':
+        new_status = 'Inactive' if r['status'] == 'Active' else 'Active'
+        c.execute(
+            'UPDATE users SET status=? WHERE id=?',
+            (new_status, i)
+        )
+        c.commit()
+
+    c.close()
+    return redirect(url_for('users'))
+
 
 @app.route('/classes',methods=['GET','POST'])
 @roles('Administrator')
@@ -522,6 +634,7 @@ def marks(eid):
     )
 
 
+
 @app.route('/results')
 @login_required
 def results():
@@ -555,6 +668,12 @@ def results():
         args
     ).fetchall()
 
+    setting = c.execute(
+        "SELECT setting_value FROM settings WHERE setting_key='pass_mark'"
+    ).fetchone()
+
+    pass_mark = float(setting['setting_value']) if setting else 33
+
     c.close()
 
     grouped = {}
@@ -584,11 +703,12 @@ def results():
             g['total_obtained'] / g['total_maximum'] * 100
             if g['total_maximum'] else 0
         )
-        g['result'] = 'Pass' if g['percentage'] >= 33 else 'Fail'
+        g['result'] = 'Pass' if g['percentage'] >= pass_mark else 'Fail'
 
     return render_template(
         'results.html',
-        groups=results_data
+        groups=results_data,
+        pass_mark=pass_mark
     )
 
 @app.route('/notices', methods=['GET', 'POST'])
@@ -699,6 +819,41 @@ def backup():
 def forbidden(e):return render_template('error.html',code=403,message='You do not have permission to access this page.'),403
 @app.errorhandler(404)
 def missing(e):return render_template('error.html',code=404,message='The requested page was not found.'),404
+
+@app.route('/settings', methods=['GET', 'POST'])
+@roles('Administrator')
+def settings():
+    c = connect()
+
+    if request.method == 'POST':
+        try:
+            pass_mark = float(request.form.get('pass_mark', ''))
+
+            if not 0 <= pass_mark <= 100:
+                raise ValueError()
+
+            c.execute(
+                "UPDATE settings SET setting_value=? WHERE setting_key='pass_mark'",
+                (str(pass_mark),)
+            )
+            c.commit()
+            flash('Pass mark updated successfully.', 'success')
+
+        except (ValueError, TypeError):
+            c.rollback()
+            flash('Pass mark must be between 0 and 100.', 'error')
+
+        c.close()
+        return redirect(url_for('settings'))
+
+    row = c.execute(
+        "SELECT setting_value FROM settings WHERE setting_key='pass_mark'"
+    ).fetchone()
+
+    pass_mark = float(row['setting_value']) if row else 33
+
+    c.close()
+    return render_template('settings.html', pass_mark=pass_mark)
 
 if __name__=='__main__':
     init_db();app.run(debug=True)

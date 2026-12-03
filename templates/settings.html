@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<h1>System Settings</h1>
+
+<section class="panel">
+    <h2>Grading Settings</h2>
+
+    <form method="post" class="grid">
+        <label>
+            Pass Mark (%)
+            <input type="number"
+                   name="pass_mark"
+                   min="0"
+                   max="100"
+                   step="0.01"
+                   value="{{ pass_mark }}"
+                   required>
+        </label>
+
+        <button type="submit">Save Settings</button>
+    </form>
+
+    <p>
+        Students with overall percentage equal to or above
+        the pass mark will pass.
+    </p>
+</section>
+{% endblock %}

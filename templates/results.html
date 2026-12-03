@@ -59,7 +59,7 @@
                 <td>{{ r.subject }}</td>
                 <td>{{ r.obtained }} / {{ r.maximum }}</td>
                 <td>{{ '%.2f'|format(p) }}%</td>
-                <td>{{ 'Pass' if p >= 33 else 'Fail' }}</td>
+                <td>{{ 'Pass' if p >= pass_mark else 'Fail' }}</td>
             </tr>
 
             {% endfor %}
@@ -72,8 +72,7 @@
     </div>
 
     <p class="muted">
-        Demo grading rule: 33% = Pass.
-        Confirm the official grading scale with the school.
-    </p>
+    Current Pass Mark: {{ pass_mark }}%
+</p>
 </section>
 {% endblock %}
