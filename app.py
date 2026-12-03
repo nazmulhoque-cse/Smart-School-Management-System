@@ -115,15 +115,85 @@ def classes():
         c.close();return redirect(url_for('classes'))
     rows=c.execute('SELECT * FROM classes ORDER BY class_name,section').fetchall();c.close();return render_template('classes.html',rows=rows)
 
-@app.route('/students',methods=['GET','POST'])
+@app.route('/students', methods=['GET', 'POST'])
 @roles('Administrator')
 def students():
-    c=connect()
-    if request.method=='POST':
-        try:c.execute('INSERT INTO students(student_code,name,class_id,section,roll,dob,guardian_phone) VALUES(?,?,?,?,?,?,?)',(request.form['student_code'].strip(),request.form['name'].strip(),request.form.get('class_id') or None,request.form.get('section',''),request.form['roll'],request.form['dob'],request.form['guardian_phone']));c.commit();flash('Student saved.','success')
-        except (sqlite3.IntegrityError,KeyError):flash('Check required fields and unique Student ID.','error')
-        c.close();return redirect(url_for('students'))
-    q=request.args.get('q','');rows=c.execute('SELECT s.*,c.class_name FROM students s LEFT JOIN classes c ON c.id=s.class_id WHERE s.name LIKE ? OR s.student_code LIKE ? ORDER BY s.id DESC',(f'%{q}%',f'%{q}%')).fetchall();cs=c.execute('SELECT * FROM classes').fetchall();c.close();return render_template('students.html',rows=rows,classes=cs,q=q)
+    c = connect()
+
+    if request.method == 'POST':
+        try:
+            student_id = request.form.get('student_id', '').strip()
+
+            data = (
+                request.form['student_code'].strip(),
+                request.form['name'].strip(),
+                request.form.get('class_id') or None,
+                request.form.get('section', '').strip(),
+                request.form['roll'].strip(),
+                request.form['dob'],
+                request.form['guardian_phone'].strip()
+            )
+
+            if not all([data[0], data[1], data[4], data[5], data[6]]):
+                raise ValueError()
+
+            if student_id:
+                c.execute(
+                    '''UPDATE students
+                    SET student_code=?, name=?, class_id=?, section=?,
+                        roll=?, dob=?, guardian_phone=?
+                    WHERE id=?''',
+                    data + (student_id,)
+                )
+                flash('Student updated successfully.', 'success')
+            else:
+                c.execute(
+                    '''INSERT INTO students
+                    (student_code, name, class_id, section, roll, dob, guardian_phone)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                    data
+                )
+                flash('Student saved successfully.', 'success')
+
+            c.commit()
+
+        except (sqlite3.IntegrityError, KeyError, ValueError):
+            c.rollback()
+            flash('Invalid information or duplicate Student ID.', 'error')
+
+        c.close()
+        return redirect(url_for('students'))
+
+    edit_id = request.args.get('edit')
+    edit_student = None
+
+    if edit_id:
+        edit_student = c.execute(
+            'SELECT * FROM students WHERE id=?',
+            (edit_id,)
+        ).fetchone()
+
+    q = request.args.get('q', '')
+
+    rows = c.execute(
+        '''SELECT s.*, c.class_name
+        FROM students s
+        LEFT JOIN classes c ON c.id=s.class_id
+        WHERE s.name LIKE ? OR s.student_code LIKE ?
+        ORDER BY s.id DESC''',
+        (f'%{q}%', f'%{q}%')
+    ).fetchall()
+
+    cs = c.execute('SELECT * FROM classes').fetchall()
+    c.close()
+
+    return render_template(
+        'students.html',
+        rows=rows,
+        classes=cs,
+        q=q,
+        edit_student=edit_student
+    )
 
 @app.route('/students/<int:i>/toggle',methods=['POST'])
 @roles('Administrator')
@@ -132,15 +202,109 @@ def student_toggle(i):
     if r:c.execute('UPDATE students SET status=? WHERE id=?',('Inactive' if r['status']=='Active' else 'Active',i));c.commit()
     c.close();return redirect(url_for('students'))
 
-@app.route('/teachers',methods=['GET','POST'])
+
+@app.route('/teachers', methods=['GET', 'POST'])
 @roles('Administrator')
 def teachers():
-    c=connect()
-    if request.method=='POST':
-        try:c.execute('INSERT INTO teachers(teacher_code,name,phone,email,subject,assigned_class_id) VALUES(?,?,?,?,?,?)',(request.form['teacher_code'],request.form['name'],request.form['phone'],request.form.get('email'),request.form['subject'],request.form.get('class_id') or None));c.commit();flash('Teacher saved.','success')
-        except (sqlite3.IntegrityError,KeyError):flash('Check required fields and unique Teacher ID.','error')
-        c.close();return redirect(url_for('teachers'))
-    rows=c.execute('SELECT t.*,c.class_name FROM teachers t LEFT JOIN classes c ON c.id=t.assigned_class_id').fetchall();cs=c.execute('SELECT * FROM classes').fetchall();c.close();return render_template('teachers.html',rows=rows,classes=cs)
+    c = connect()
+
+    if request.method == 'POST':
+        try:
+            teacher_id = request.form.get('teacher_id', '').strip()
+            data = (
+                request.form['teacher_code'].strip(),
+                request.form['name'].strip(),
+                request.form['phone'].strip(),
+                request.form.get('email', '').strip() or None,
+                request.form['subject'].strip(),
+                request.form.get('class_id') or None
+            )
+
+            if not all([data[0], data[1], data[2], data[4]]):
+                raise ValueError()
+
+            if teacher_id:
+                c.execute(
+                    '''UPDATE teachers
+                    SET teacher_code=?, name=?, phone=?, email=?,
+                        subject=?, assigned_class_id=?
+                    WHERE id=?''',
+                    data + (teacher_id,)
+                )
+                flash('Teacher updated successfully.', 'success')
+            else:
+                c.execute(
+                    '''INSERT INTO teachers
+                    (teacher_code, name, phone, email, subject, assigned_class_id)
+                    VALUES (?, ?, ?, ?, ?, ?)''',
+                    data
+                )
+                flash('Teacher saved successfully.', 'success')
+
+            c.commit()
+
+        except (sqlite3.IntegrityError, KeyError, ValueError):
+            c.rollback()
+            flash('Invalid information or duplicate Teacher ID.', 'error')
+
+        c.close()
+        return redirect(url_for('teachers'))
+
+    edit_id = request.args.get('edit')
+    edit_teacher = None
+
+    if edit_id:
+        edit_teacher = c.execute(
+            'SELECT * FROM teachers WHERE id=?',
+            (edit_id,)
+        ).fetchone()
+
+    rows = c.execute(
+        '''SELECT t.*, c.class_name
+        FROM teachers t
+        LEFT JOIN classes c ON c.id=t.assigned_class_id
+        ORDER BY t.id DESC'''
+    ).fetchall()
+
+    cs = c.execute('SELECT * FROM classes').fetchall()
+    c.close()
+
+    return render_template(
+        'teachers.html',
+        rows=rows,
+        classes=cs,
+        edit_teacher=edit_teacher
+    )
+
+
+@app.route('/teachers/<int:i>/toggle', methods=['POST'])
+@roles('Administrator')
+def teacher_toggle(i):
+    c = connect()
+
+    r = c.execute(
+        'SELECT status FROM teachers WHERE id=?',
+        (i,)
+    ).fetchone()
+
+    if r:
+        new_status = 'Inactive' if r['status'] == 'Active' else 'Active'
+
+        c.execute(
+            'UPDATE teachers SET status=? WHERE id=?',
+            (new_status, i)
+        )
+
+        # Also update linked teacher login accounts
+        c.execute(
+            'UPDATE users SET status=? WHERE teacher_id=?',
+            (new_status, i)
+        )
+
+        c.commit()
+
+    c.close()
+    return redirect(url_for('teachers'))
 
 @app.route('/attendance',methods=['GET','POST'])
 @roles('Administrator','Teacher')
@@ -180,58 +344,334 @@ def fees():
         c.close();return redirect(url_for('fees'))
     rows=c.execute('SELECT f.*,s.name,s.student_code FROM fees f JOIN students s ON s.id=f.student_id ORDER BY payment_date DESC').fetchall();ss=c.execute('SELECT * FROM students WHERE status="Active"').fetchall();summary=c.execute('SELECT status,SUM(amount) total FROM fees GROUP BY status').fetchall();c.close();return render_template('fees.html',rows=rows,students=ss,summary=summary)
 
-@app.route('/exams',methods=['GET','POST'])
-@roles('Administrator')
-def exams():
-    c=connect()
-    if request.method=='POST':
-        c.execute('INSERT INTO examinations(exam_name,exam_date,class_id) VALUES(?,?,?)',(request.form['exam_name'],request.form['exam_date'],request.form['class_id']));c.commit();c.close();return redirect(url_for('exams'))
-    rows=c.execute('SELECT e.*,c.class_name,c.section FROM examinations e JOIN classes c ON c.id=e.class_id ORDER BY exam_date DESC').fetchall();cs=c.execute('SELECT * FROM classes').fetchall();c.close();return render_template('exams.html',rows=rows,classes=cs)
 
-@app.route('/marks/<int:eid>',methods=['GET','POST'])
-@roles('Administrator','Teacher')
+@app.route('/exams', methods=['GET', 'POST'])
+@roles('Administrator', 'Teacher')
+def exams():
+    u = user()
+    c = connect()
+
+    # Only Administrator can create examinations
+    if request.method == 'POST':
+        if u['role'] != 'Administrator':
+            c.close()
+            abort(403)
+
+        c.execute(
+            'INSERT INTO examinations(exam_name, exam_date, class_id) VALUES(?,?,?)',
+            (
+                request.form['exam_name'],
+                request.form['exam_date'],
+                request.form['class_id']
+            )
+        )
+        c.commit()
+        c.close()
+        return redirect(url_for('exams'))
+
+    # Administrator can view all examinations
+    if u['role'] == 'Administrator':
+        rows = c.execute(
+            '''SELECT e.*, cl.class_name, cl.section
+               FROM examinations e
+               JOIN classes cl ON cl.id = e.class_id
+               ORDER BY e.exam_date DESC'''
+        ).fetchall()
+
+        cs = c.execute('SELECT * FROM classes').fetchall()
+
+    # Teacher can view examinations of assigned class only
+    else:
+        teacher = c.execute(
+            'SELECT assigned_class_id FROM teachers WHERE id=?',
+            (u['teacher_id'],)
+        ).fetchone()
+
+        if not teacher or not teacher['assigned_class_id']:
+            c.close()
+            abort(403)
+
+        rows = c.execute(
+            '''SELECT e.*, cl.class_name, cl.section
+               FROM examinations e
+               JOIN classes cl ON cl.id = e.class_id
+               WHERE e.class_id = ?
+               ORDER BY e.exam_date DESC''',
+            (teacher['assigned_class_id'],)
+        ).fetchall()
+
+        cs = []
+
+    c.close()
+    return render_template('exams.html', rows=rows, classes=cs)
+
+
+
+@app.route('/marks/<int:eid>', methods=['GET', 'POST'])
+@roles('Administrator', 'Teacher')
 def marks(eid):
-    c=connect();e=c.execute('SELECT * FROM examinations WHERE id=?',(eid,)).fetchone()
-    if not e:c.close();abort(404)
-    u=user()
-    if u['role']=='Teacher':
-        t=c.execute('SELECT assigned_class_id FROM teachers WHERE id=?',(u['teacher_id'],)).fetchone()
-        if not t or t['assigned_class_id']!=e['class_id']:c.close();abort(403)
-    if request.method=='POST':
-        subject=request.form['subject'].strip();maximum=float(request.form['maximum'])
+    c = connect()
+    e = c.execute(
+        'SELECT * FROM examinations WHERE id=?',
+        (eid,)
+    ).fetchone()
+
+    if not e:
+        c.close()
+        abort(404)
+
+    u = user()
+    teacher_subject = None
+
+    # Teacher permission check
+    if u['role'] == 'Teacher':
+        t = c.execute(
+            'SELECT assigned_class_id, subject FROM teachers WHERE id=?',
+            (u['teacher_id'],)
+        ).fetchone()
+
+        if not t or t['assigned_class_id'] != e['class_id']:
+            c.close()
+            abort(403)
+
+        teacher_subject = (t['subject'] or '').strip()
+
+        if not teacher_subject:
+            c.close()
+            abort(403)
+
+    if request.method == 'POST':
         try:
-            if maximum<=0 or not subject:raise ValueError()
-            for s in c.execute('SELECT id FROM students WHERE class_id=? AND status="Active"',(e['class_id'],)).fetchall():
-                raw=request.form.get('m'+str(s['id']),'').strip()
+            subject = request.form.get('subject', '').strip()
+            maximum = float(request.form.get('maximum', ''))
+
+            if maximum <= 0 or not subject:
+                raise ValueError()
+
+            # Teacher can enter marks only for assigned subject
+            if (
+                u['role'] == 'Teacher'
+                and subject.casefold() != teacher_subject.casefold()
+            ):
+                c.close()
+                abort(403)
+
+            students = c.execute(
+                'SELECT id FROM students WHERE class_id=? AND status="Active"',
+                (e['class_id'],)
+            ).fetchall()
+
+            for s in students:
+                raw = request.form.get('m' + str(s['id']), '').strip()
+
                 if raw:
-                    val=float(raw)
-                    if val<0 or val>maximum:raise ValueError()
-                    c.execute('INSERT INTO marks(exam_id,student_id,subject,obtained,maximum) VALUES(?,?,?,?,?) ON CONFLICT(exam_id,student_id,subject) DO UPDATE SET obtained=excluded.obtained,maximum=excluded.maximum',(eid,s['id'],subject,val,maximum))
-            c.commit();flash('Marks saved.','success')
-        except (ValueError,sqlite3.IntegrityError):c.rollback();flash('Invalid marks; values must be between zero and maximum marks.','error')
-        c.close();return redirect(url_for('marks',eid=eid))
-    ss=c.execute('SELECT * FROM students WHERE class_id=? AND status="Active" ORDER BY roll',(e['class_id'],)).fetchall();saved=c.execute('SELECT * FROM marks WHERE exam_id=?',(eid,)).fetchall();c.close();return render_template('marks.html',exam=e,students=ss,saved=saved)
+                    val = float(raw)
+
+                    if val < 0 or val > maximum:
+                        raise ValueError()
+
+                    c.execute(
+                        '''INSERT INTO marks
+                        (exam_id, student_id, subject, obtained, maximum)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(exam_id, student_id, subject)
+                        DO UPDATE SET
+                        obtained=excluded.obtained,
+                        maximum=excluded.maximum''',
+                        (eid, s['id'], subject, val, maximum)
+                    )
+
+            c.commit()
+            flash('Marks saved.', 'success')
+
+        except (ValueError, TypeError, sqlite3.IntegrityError):
+            c.rollback()
+            flash(
+                'Invalid marks; values must be between zero and maximum marks.',
+                'error'
+            )
+
+        c.close()
+        return redirect(url_for('marks', eid=eid))
+
+    ss = c.execute(
+        '''SELECT * FROM students
+        WHERE class_id=? AND status="Active"
+        ORDER BY roll''',
+        (e['class_id'],)
+    ).fetchall()
+
+    if u['role'] == 'Teacher':
+        saved = c.execute(
+            'SELECT * FROM marks WHERE exam_id=? AND subject=?',
+            (eid, teacher_subject)
+        ).fetchall()
+    else:
+        saved = c.execute(
+            'SELECT * FROM marks WHERE exam_id=?',
+            (eid,)
+        ).fetchall()
+
+    c.close()
+
+    return render_template(
+        'marks.html',
+        exam=e,
+        students=ss,
+        saved=saved
+    )
+
 
 @app.route('/results')
 @login_required
 def results():
-    u=user();c=connect();sql='SELECT m.*,s.name,s.student_code,e.exam_name,e.exam_date FROM marks m JOIN students s ON s.id=m.student_id JOIN examinations e ON e.id=m.exam_id';args=[]
-    if u['role'] in ('Student','Guardian'):sql+=' WHERE m.student_id=?';args=[u['student_id']]
-    elif u['role']=='Teacher':
-        t=c.execute('SELECT assigned_class_id FROM teachers WHERE id=?',(u['teacher_id'],)).fetchone();sql+=' WHERE s.class_id=?';args=[t['assigned_class_id'] if t else -1]
-    rows=c.execute(sql+' ORDER BY e.exam_date DESC,s.name',args).fetchall();c.close();return render_template('results.html',rows=rows)
+    u = user()
+    c = connect()
 
-@app.route('/notices',methods=['GET','POST'])
+    sql = '''
+        SELECT m.*, s.name, s.student_code,
+               e.exam_name, e.exam_date
+        FROM marks m
+        JOIN students s ON s.id = m.student_id
+        JOIN examinations e ON e.id = m.exam_id
+    '''
+    args = []
+
+    if u['role'] in ('Student', 'Guardian'):
+        sql += ' WHERE m.student_id=?'
+        args = [u['student_id']]
+
+    elif u['role'] == 'Teacher':
+        t = c.execute(
+            'SELECT assigned_class_id FROM teachers WHERE id=?',
+            (u['teacher_id'],)
+        ).fetchone()
+
+        sql += ' WHERE s.class_id=?'
+        args = [t['assigned_class_id'] if t else -1]
+
+    rows = c.execute(
+        sql + ' ORDER BY e.exam_date DESC, s.name, m.subject',
+        args
+    ).fetchall()
+
+    c.close()
+
+    grouped = {}
+
+    for r in rows:
+        key = (r['student_id'], r['exam_id'])
+
+        if key not in grouped:
+            grouped[key] = {
+                'name': r['name'],
+                'student_code': r['student_code'],
+                'exam_name': r['exam_name'],
+                'exam_date': r['exam_date'],
+                'rows': [],
+                'total_obtained': 0,
+                'total_maximum': 0
+            }
+
+        grouped[key]['rows'].append(r)
+        grouped[key]['total_obtained'] += r['obtained']
+        grouped[key]['total_maximum'] += r['maximum']
+
+    results_data = list(grouped.values())
+
+    for g in results_data:
+        g['percentage'] = (
+            g['total_obtained'] / g['total_maximum'] * 100
+            if g['total_maximum'] else 0
+        )
+        g['result'] = 'Pass' if g['percentage'] >= 33 else 'Fail'
+
+    return render_template(
+        'results.html',
+        groups=results_data
+    )
+
+@app.route('/notices', methods=['GET', 'POST'])
 @login_required
 def notices():
-    u=user();c=connect()
-    if request.method=='POST':
-        if u['role']!='Administrator':c.close();abort(403)
-        c.execute('INSERT INTO notices(title,message,publish_date,target,status) VALUES(?,?,?,?,?)',(request.form['title'],request.form['message'],request.form.get('publish_date') or date.today().isoformat(),request.form['target'],request.form['status']));c.commit();c.close();return redirect(url_for('notices'))
-    if u['role']=='Administrator':rows=c.execute('SELECT * FROM notices ORDER BY publish_date DESC,id DESC').fetchall()
-    else:rows=c.execute("SELECT * FROM notices WHERE status='Published' AND (target='All' OR target=?) ORDER BY publish_date DESC,id DESC",(u['role'],)).fetchall()
-    c.close();return render_template('notices.html',rows=rows,is_admin=u['role']=='Administrator')
+    u = user()
+    c = connect()
 
+    if request.method == 'POST':
+        if u['role'] != 'Administrator':
+            c.close()
+            abort(403)
+
+        try:
+            notice_id = request.form.get('notice_id', '').strip()
+
+            data = (
+                request.form['title'].strip(),
+                request.form['message'].strip(),
+                request.form.get('publish_date') or date.today().isoformat(),
+                request.form['target'],
+                request.form['status']
+            )
+
+            if not data[0] or not data[1]:
+                raise ValueError()
+
+            if notice_id:
+                c.execute(
+                    '''UPDATE notices
+                    SET title=?, message=?, publish_date=?,
+                        target=?, status=?
+                    WHERE id=?''',
+                    data + (notice_id,)
+                )
+                flash('Notice updated successfully.', 'success')
+            else:
+                c.execute(
+                    '''INSERT INTO notices
+                    (title, message, publish_date, target, status)
+                    VALUES (?, ?, ?, ?, ?)''',
+                    data
+                )
+                flash('Notice saved successfully.', 'success')
+
+            c.commit()
+
+        except (KeyError, ValueError, sqlite3.IntegrityError):
+            c.rollback()
+            flash('Please provide valid notice information.', 'error')
+
+        c.close()
+        return redirect(url_for('notices'))
+
+    edit_id = request.args.get('edit')
+    edit_notice = None
+
+    if u['role'] == 'Administrator' and edit_id:
+        edit_notice = c.execute(
+            'SELECT * FROM notices WHERE id=?',
+            (edit_id,)
+        ).fetchone()
+
+    if u['role'] == 'Administrator':
+        rows = c.execute(
+            'SELECT * FROM notices ORDER BY publish_date DESC, id DESC'
+        ).fetchall()
+    else:
+        rows = c.execute(
+            '''SELECT * FROM notices
+            WHERE status='Published' AND (target='All' OR target=?)
+            ORDER BY publish_date DESC, id DESC''',
+            (u['role'],)
+        ).fetchall()
+
+    c.close()
+
+    return render_template(
+        'notices.html',
+        rows=rows,
+        is_admin=u['role'] == 'Administrator',
+        edit_notice=edit_notice
+    )
 @app.route('/notices/<int:i>/toggle',methods=['POST'])
 @roles('Administrator')
 def notice_toggle(i):

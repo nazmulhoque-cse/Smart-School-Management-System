@@ -1,1 +1,123 @@
-{% extends 'base.html' %}{% block title %}Students{% endblock %}{% block content %}<h1>Student Management</h1><section class="panel"><h2>Add Student</h2><form method="post" class="grid"><label>Student ID<input name="student_code" required></label><label>Full name<input name="name" required></label><label>Class<select name="class_id"><option value="">Choose</option>{% for c in classes %}<option value="{{c.id}}">{{c.class_name}} {{c.section}}</option>{% endfor %}</select></label><label>Section<input name="section"></label><label>Roll<input name="roll" required></label><label>Date of birth<input type="date" name="dob" required></label><label>Guardian phone<input name="guardian_phone" required></label><button>Save Student</button></form></section><section class="panel"><form class="inline"><input name="q" value="{{q}}" placeholder="Search ID or name"><button>Search</button></form><div class="scroll"><table><tr><th>ID</th><th>Name</th><th>Class</th><th>Section</th><th>Roll</th><th>DOB</th><th>Guardian Phone</th><th>Status</th><th>Action</th></tr>{% for s in rows %}<tr><td>{{s.student_code}}</td><td>{{s.name}}</td><td>{{s.class_name or '—'}}</td><td>{{s.section}}</td><td>{{s.roll}}</td><td>{{s.dob}}</td><td>{{s.guardian_phone}}</td><td>{{s.status}}</td><td><form method="post" action="{{url_for('student_toggle',i=s.id)}}"><button class="small">Toggle</button></form></td></tr>{% else %}<tr><td colspan="9">No students found.</td></tr>{% endfor %}</table></div></section>{% endblock %}
+{% extends 'base.html' %}
+{% block title %}Students{% endblock %}
+
+{% block content %}
+<h1>Student Management</h1>
+
+<section class="panel">
+    <h2>
+        {% if edit_student %}Edit Student{% else %}Add Student{% endif %}
+    </h2>
+
+    <form method="post" class="grid">
+
+        {% if edit_student %}
+        <input type="hidden" name="student_id" value="{{ edit_student.id }}">
+        {% endif %}
+
+        <label>Student ID
+            <input name="student_code"
+                   value="{{ edit_student.student_code if edit_student else '' }}"
+                   required>
+        </label>
+
+        <label>Full name
+            <input name="name"
+                   value="{{ edit_student.name if edit_student else '' }}"
+                   required>
+        </label>
+
+        <label>Class
+            <select name="class_id">
+                <option value="">Choose</option>
+                {% for c in classes %}
+                <option value="{{ c.id }}"
+                    {% if edit_student and edit_student.class_id == c.id %}selected{% endif %}>
+                    {{ c.class_name }} {{ c.section }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label>Section
+            <input name="section"
+                   value="{{ edit_student.section if edit_student else '' }}">
+        </label>
+
+        <label>Roll
+            <input name="roll"
+                   value="{{ edit_student.roll if edit_student else '' }}"
+                   required>
+        </label>
+
+        <label>Date of birth
+            <input type="date" name="dob"
+                   value="{{ edit_student.dob if edit_student else '' }}"
+                   required>
+        </label>
+
+        <label>Guardian phone
+            <input name="guardian_phone"
+                   value="{{ edit_student.guardian_phone if edit_student else '' }}"
+                   required>
+        </label>
+
+        <button>
+            {% if edit_student %}Update Student{% else %}Save Student{% endif %}
+        </button>
+
+        {% if edit_student %}
+        <a href="{{ url_for('students') }}">Cancel Edit</a>
+        {% endif %}
+    </form>
+</section>
+
+<section class="panel">
+    <h2>Student List</h2>
+
+    <form class="inline">
+        <input name="q" value="{{ q }}" placeholder="Search ID or name">
+        <button>Search</button>
+    </form>
+
+    <div class="scroll">
+        <table>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Class</th>
+                <th>Section</th>
+                <th>Roll</th>
+                <th>DOB</th>
+                <th>Guardian Phone</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+
+            {% for s in rows %}
+            <tr>
+                <td>{{ s.student_code }}</td>
+                <td>{{ s.name }}</td>
+                <td>{{ s.class_name or '—' }}</td>
+                <td>{{ s.section }}</td>
+                <td>{{ s.roll }}</td>
+                <td>{{ s.dob }}</td>
+                <td>{{ s.guardian_phone }}</td>
+                <td>{{ s.status }}</td>
+                <td>
+                    <a href="{{ url_for('students', edit=s.id) }}">Edit</a>
+
+                    <form method="post"
+                          action="{{ url_for('student_toggle', i=s.id) }}"
+                          onsubmit="return confirm('Are you sure you want to change this student status?')">
+                        <button class="small">Toggle</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9">No students found.</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+</section>
+{% endblock %}

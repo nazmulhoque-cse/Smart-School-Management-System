@@ -1,1 +1,79 @@
-{% extends 'base.html' %}{% block title %}Results{% endblock %}{% block content %}<h1>Examination Results</h1><section class="panel"><button onclick="window.print()">Print</button><table><tr><th>Student</th><th>ID</th><th>Exam</th><th>Date</th><th>Subject</th><th>Marks</th><th>Percentage</th><th>Result</th></tr>{% for r in rows %}{% set p=(r.obtained/r.maximum*100) %}<tr><td>{{r.name}}</td><td>{{r.student_code}}</td><td>{{r.exam_name}}</td><td>{{r.exam_date}}</td><td>{{r.subject}}</td><td>{{r.obtained}} / {{r.maximum}}</td><td>{{'%.2f'|format(p)}}%</td><td>{{'Pass' if p>=33 else 'Fail'}}</td></tr>{% else %}<tr><td colspan="8">No result entries.</td></tr>{% endfor %}</table><p class="muted">Demo grading rule: 33% = Pass. Confirm the official grading scale with the school.</p></section>{% endblock %}
+{% extends 'base.html' %}
+{% block title %}Results{% endblock %}
+
+{% block content %}
+<h1>Examination Results</h1>
+
+<section class="panel">
+    <button onclick="window.print()">Print</button>
+
+    <div class="scroll">
+        <table>
+            <tr>
+                <th>Student</th>
+                <th>ID</th>
+                <th>Exam</th>
+                <th>Date</th>
+                <th>Subject</th>
+                <th>Marks</th>
+                <th>Percentage</th>
+                <th>Result</th>
+            </tr>
+
+            {% for g in groups %}
+
+            <tr>
+                <td colspan="4">
+                    <strong>
+                        Overall: {{ g.name }} |
+                        {{ g.exam_name }}
+                    </strong>
+                </td>
+
+                <td><strong>Total</strong></td>
+
+                <td>
+                    <strong>
+                        {{ g.total_obtained }} /
+                        {{ g.total_maximum }}
+                    </strong>
+                </td>
+
+                <td>
+                    <strong>
+                        {{ '%.2f'|format(g.percentage) }}%
+                    </strong>
+                </td>
+
+                <td><strong>{{ g.result }}</strong></td>
+            </tr>
+
+            {% for r in g.rows %}
+            {% set p = (r.obtained / r.maximum * 100) %}
+
+            <tr>
+                <td>{{ r.name }}</td>
+                <td>{{ r.student_code }}</td>
+                <td>{{ r.exam_name }}</td>
+                <td>{{ r.exam_date }}</td>
+                <td>{{ r.subject }}</td>
+                <td>{{ r.obtained }} / {{ r.maximum }}</td>
+                <td>{{ '%.2f'|format(p) }}%</td>
+                <td>{{ 'Pass' if p >= 33 else 'Fail' }}</td>
+            </tr>
+
+            {% endfor %}
+            {% else %}
+            <tr>
+                <td colspan="8">No result entries.</td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+
+    <p class="muted">
+        Demo grading rule: 33% = Pass.
+        Confirm the official grading scale with the school.
+    </p>
+</section>
+{% endblock %}
